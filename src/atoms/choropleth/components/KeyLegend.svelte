@@ -1,48 +1,57 @@
 <!-- src/lib/components/KeyLegend.svelte -->
 <script>
   import { database } from '$lib/stores/choro.svelte.js';
+  import { colourScale } from '$lib/stores/colourScale.svelte.js';
 
-  const itemWidth = 32;
   const itemHeight = 14;
   const padX = 18;
   const barY = 4;
   const tickLength = 5;
-  const svgHeight = 42;
 
-  let legendValues = $derived(
-    database.mapping?.[database.currentIndex]?.values
-      ?.split(',')
-      .map((v) => v.trim())
-      .filter(Boolean) || []
-  );
-  let legendColors = $derived(
-    database.mapping?.[database.currentIndex]?.colours
-      ?.split(',')
-      .map((c) => c.trim())
-      .filter(Boolean) || []
-  );
+  // The legend reads the same resolved scale the map paints with, so the
+  // numbers under the swatches always describe the colours above them.
+  let scale = $derived(colourScale.current);
   let currentLabel = $derived(database.mapping?.[database.currentIndex]?.keyText || '');
 
-  // Threshold scale: n colours, n-1 breaks. Outer bands are unbounded
-  // (< first / ≥ last). Ticks sit on the shared edge between adjacent rects.
+  // Categories get a swatch each with its own label; banded scales get ticks
+  // on the shared edges between swatches, which is where a threshold sits.
+  let isCategorical = $derived(scale?.type === 'ordinal');
+
+  let colours = $derived(scale?.colours ?? []);
+  let labels = $derived(scale?.labels ?? []);
+
+  // Category names need room; numeric ticks do not.
+  let itemWidth = $derived(
+    isCategorical ? Math.max(48, ...labels.map((l) => String(l).length * 7 + 12)) : 32
+  );
+
   let colorRects = $derived(
-    legendColors.map((color, i) => ({
+    colours.map((color, i) => ({
       color,
       x: padX + i * itemWidth
     }))
   );
 
   let ticks = $derived(
-    legendValues.slice(0, Math.max(0, legendColors.length - 1)).map((value, i) => ({
-      value,
-      x: padX + (i + 1) * itemWidth
-    }))
+    isCategorical
+      ? labels.map((value, i) => ({
+          value,
+          // Centred under its own swatch.
+          x: padX + i * itemWidth + itemWidth / 2
+        }))
+      : // n colours, n-1 breaks: a tick sits on each internal edge. Outer bands
+        // are unbounded (< first, >= last), so they carry no tick.
+        labels.slice(0, Math.max(0, colours.length - 1)).map((value, i) => ({
+          value,
+          x: padX + (i + 1) * itemWidth
+        }))
   );
 
-  let totalWidth = $derived(padX * 2 + legendColors.length * itemWidth);
+  let totalWidth = $derived(padX * 2 + colours.length * itemWidth);
+  let svgHeight = $derived(isCategorical ? 48 : 42);
 </script>
 
-{#if database.showKey && legendColors.length > 1 && legendValues.length > 0}
+{#if database.showKey && colours.length > 1}
   <div class="keyBox">
     <div class="keyText">{currentLabel}</div>
     <div class="keyContainer">
@@ -60,14 +69,16 @@
         {/each}
 
         {#each ticks as tick}
-          <line
-            x1={tick.x}
-            y1={barY + itemHeight}
-            x2={tick.x}
-            y2={barY + itemHeight + tickLength}
-            stroke="#767676"
-            stroke-width="1"
-          />
+          {#if !isCategorical}
+            <line
+              x1={tick.x}
+              y1={barY + itemHeight}
+              x2={tick.x}
+              y2={barY + itemHeight + tickLength}
+              stroke="#767676"
+              stroke-width="1"
+            />
+          {/if}
           <text
             class="keyLabel"
             x={tick.x}

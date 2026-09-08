@@ -5,6 +5,7 @@
     import ChoroplethMap from './ChoroplethMap.svelte';
     import { schema, detectOrdinalPattern } from '$lib/helpers/guardian/schema'
     import { getPartyColors, defaultColors } from '$lib/helpers/guardian/colours'
+    import { suggestMapping } from '$lib/helpers/guardian/scales.js'
     import chroma from "chroma-js";
 
     // ===== COMPONENT PROPS =====
@@ -183,8 +184,9 @@
 
     function createDefaultMapping(columnSchema, processedData = null) {
 
-      const { column, dataTypes, formats } = columnSchema;
-      const format = formats[0].format;
+      const { column, dataTypes } = columnSchema;
+      // The schema's own min/max and inferred d3 scale are no longer consulted:
+      // breaks derives what it needs from the values themselves.
       const isNumeric = dataTypes.includes('number');
 
       // Create comprehensive tooltip with all available properties
@@ -201,33 +203,61 @@
       }
 
       if (isNumeric) {
-        // Create numeric mapping with sequential colors
-        const { min, max } = format;
-        
-        // Validate min/max values
-        if (typeof min !== 'number' || typeof max !== 'number' || isNaN(min) || isNaN(max)) {
-          //log('Invalid min/max values, falling back to ordinal mapping', { min, max }, 'warn');
+        // Ask breaks to classify the column rather than guessing at the range.
+        // The old version split min..max into thirds and rounded to one decimal,
+        // which on skewed data put nearly every feature in one class and gave
+        // legends like "1.8, 11.6, 21.4". This picks a method, a class count and
+        // a palette from the actual distribution, and rounds the breaks for
+        // readability without damaging the classification.
+        const suggestion = suggestMapping(processedData, column);
+
+        if (suggestion) {
+          const { recommendation } = suggestion;
+
+          log(
+            `Suggested a scale for "${column}"`,
+            {
+              method: recommendation.classification,
+              classes: recommendation.classes,
+              breaks: recommendation.breaks,
+              palette: recommendation.palette.name,
+              direction: recommendation.palette.direction,
+              confidence: recommendation.confidence
+            }
+          );
+
+          // The reasoning is worth showing: this is a suggestion the journalist
+          // should be able to disagree with, not a black box.
+          for (const reason of recommendation.reasons) {
+            log(`  • ${reason}`);
+          }
+          for (const warning of recommendation.warnings) {
+            log(`  ${warning.message}`, null, 'warn');
+          }
+
           return {
             data: column,
             display: `${column} (auto-generated)`,
-            values: "Low, Medium, High",
-            colours: "#fdd2c0,#fd8c3c,#e31a1c",
+            values: suggestion.values,
+            colours: suggestion.colours,
             tooltip: tooltip,
-            scale: 'ordinal',
-            keyText: `${column} values →`
+            scale: suggestion.scale,
+            keyText: `${column} →`
           };
         }
-        
-        const mid = (min + max) / 2;
-        
+
+        // No usable values. Leaving values/colours empty is honest, and the
+        // scale layer will say so rather than inventing bands.
+        log(`Could not suggest a scale for "${column}": no usable numeric values`, { column }, 'warn');
+
         return {
           data: column,
           display: `${column} (auto-generated)`,
-          values: `${min.toFixed(1)}, ${mid.toFixed(1)}, ${max.toFixed(1)}`,
-          colours: "#fdd2c0,#fd8c3c,#e31a1c", // Light to dark red sequence
+          values: '',
+          colours: '',
           tooltip: tooltip,
-          scale: format.scale === 'scaleLinear' ? 'linear' : 'ordinal',
-          keyText: `${column} values →`
+          scale: 'threshold',
+          keyText: `${column} →`
         };
       } else {
         // Create categorical mapping for strings
@@ -257,8 +287,11 @@
           if (sortedValues.length > 0) {
             actualValues = sortedValues.join(','); // No spaces to avoid issues when split
             
-            // Detect if this might be ordinal data (has natural ordering)
-            const isLikelyOrdinal = detectOrdinalPattern(sortedValues);
+            // Detect if this might be ordinal data (has natural ordering).
+            // Assigns to the outer binding: it was previously redeclared with
+            // `const` here, so the keyText below always read "categories" even
+            // for ranked values.
+            isLikelyOrdinal = detectOrdinalPattern(sortedValues);
             // Always use 'ordinal' scale type for D3 compatibility
             scaleType = 'ordinal';
             

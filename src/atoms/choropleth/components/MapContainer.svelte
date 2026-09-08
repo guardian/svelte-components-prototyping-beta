@@ -5,7 +5,8 @@
   import { tooltipStore, database} from '$lib/stores/choro.svelte.js';
   //import { get } from 'svelte/store';
   import { getJson, mustache, tooltipUtilities, isTouchOnlyDevice } from '$lib/helpers/guardian/toolbelt.js';
-  import { getColourScale } from '$lib/helpers/guardian/scales.js';
+  import { colourScale, colourFor } from '$lib/stores/colourScale.svelte.js';
+  import { log } from '$lib/stores/logger.svelte.js';
   import * as d3 from 'd3';
   import * as topojson from 'topojson-client';
   const wait = ms => new Promise(res => setTimeout(res, ms));
@@ -305,34 +306,24 @@
   }
 
   let currentMapping = $derived(database.mapping?.[database.currentIndex] || {});
-  let legendValues = $derived(currentMapping.values?.split(',').map(v => v.trim()) || []);
-  let legendColors = $derived(currentMapping.colours?.split(',').map(c => c.trim()) || []);
-  let scaleType = $derived((currentMapping.scale || '').toLowerCase());
   let currentKey = $derived(database.currentKey);
   let tooltip = $derived(currentMapping.tooltip || "");
 
-  let colorScale = $derived(legendValues.length > 0 && legendColors.length > 0 ? getColourScale(scaleType, legendValues, legendColors) : null);
+  // The scale is resolved once in colourScale.svelte.js and shared with the
+  // legend, so the two can no longer describe different classifications.
+  // `colourFor` also owns the arity branch: which properties a scale reads is
+  // a property of the scale, not something this component should know.
+  const setColour = colourFor;
 
-  function setColour(feature) {
-    if (colorScale && currentKey && feature.properties && feature.properties[currentKey] != null) {
-      if (scaleType === "election") {
-        return colorScale(feature.properties.Margin, feature.properties['Notional incumbent']);
-      } else if (scaleType === "swing") {
-        return colorScale(feature.properties["2PPSwing"], feature.properties['Prediction']);
-              } else {
-          // Handle both numeric and categorical data
-          const value = feature.properties[currentKey];
-          if (scaleType === 'ordinal') {
-            // For categorical data, pass the value directly (string or number)
-            return colorScale(value);
-          } else {
-            // For numeric scales, ensure it's a valid number
-            return !isNaN(value) ? colorScale(value) : '#eee';
-          }
-        }
+  // Surface config problems (out-of-order breaks, a break count that does not
+  // match the colours, an auto-suggested scale) rather than absorbing them.
+  $effect(() => {
+    const spec = colourScale.current;
+    if (!spec?.warnings?.length) return;
+    for (const warning of spec.warnings) {
+      log(`Colour scale: ${warning.message}`, { code: warning.code }, 'warn');
     }
-    return '#eee';
-  }
+  });
 
   // Base stroke widths
   const baseStrokeWidth = 1; // Base stroke width for boundaries

@@ -52,6 +52,7 @@
     "yaml": "^2.8.2"
   },
   "dependencies": {
+    "@andyball/breaks": "^0.1.0",
     "@guardian/interactive-component-library": "0.1.0-alpha.20",
     "@sveltejs/svelte-scroller": "^2.0.7",
     "@types/d3": "^7.4.3",

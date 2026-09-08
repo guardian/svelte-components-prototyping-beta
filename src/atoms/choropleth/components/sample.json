@@ -110259,7 +110259,7 @@
             {
                 "data": "2011-21",
                 "display": "Change in population 2011-2021",
-                "values": "-500, 0, 100, 250, 500, 750, 1000, 5000, 1000, 15000",
+                "values": "-500, 0, 100, 250, 500, 750, 1000, 5000, 15000",
                 "colours": "#fdd2c0,#fff4ef,#f7fbff,#dbe9f6,#bbd7eb,#8abfdd,#569fce,#2d7dbb,#1058a0,#083370",
                 "tooltip": "{{SAL_NAME_2021}}: <b>{{2011-21 text}}</b>",
                 "overlay-tooltip": "",
@@ -110269,7 +110269,7 @@
             {
                 "data": "2011-16",
                 "display": "Change in population 2011-2016",
-                "values": "-1000,  0, 50, 100, 250, 500, 750, 1000, 2000, 5000, 10000",
+                "values": "-1000, 0, 50, 100, 250, 500, 750, 1000, 2000",
                 "colours": "#fdd2c0,#fff4ef,#f7fbff,#dbe9f6,#bbd7eb,#8abfdd,#569fce,#2d7dbb,#1058a0,#083370",
                 "tooltip": "{{SAL_NAME_2021}}: <b>{{2011-16 text}}</b>",
                 "overlay-tooltip": "",
