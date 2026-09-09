@@ -560,38 +560,53 @@ export function melt(data, idVars, varName = "variable", valueName = "value") {
   });
 }
 
-/**
- * Reads custom atom data from the iframe global or from the matching atom
- * container's `data-atom-custom-data` attribute.
- * 
- * How it works on the composer side:
- * 
- * Press Shift and F12 in Composer and turn on the custom data feature. 
- * Refresh and interactive atoms should have a ‘Custom data’ field appear
- * Drop in whatever JSON you want available to the atom 
- * Said data will appear in a data attribute on the parent container in DCAR
- * 
- * 
- *
- * @param {string} id
- * @returns {unknown | null}
- */
-export const getAtomCustomData = (id) => {
-  // Inside an iframe — data injected as a global
-  if ('__atomCustomData' in window) {
-    return window.__atomCustomData;
-  }
-  // Outside an iframe — find the atom container by id and read the attribute
-  const container = document.querySelector(`[data-atom-id="${id}"]`);
-  if (!container) return null;
-  const raw = container.getAttribute('data-atom-custom-data');
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    console.warn(`Failed to parse data-atom-custom-data for atom "${id}"`);
-    return null;
-  }
+export const parseAtomCustomDataAttribute = (raw) => {
+	if (!raw) return null;
+
+	try {
+		return JSON.parse(raw);
+	} catch {
+		try {
+			// Composer sometimes emits JS-object-literal style: { key : "..." }
+			const normalized = raw.replace(
+				/([{,]\s*)([a-zA-Z_][a-zA-Z0-9_]*)(\s*:)/g,
+				'$1"$2"$3',
+			);
+			return JSON.parse(normalized);
+		} catch {
+			const keyMatch = raw.match(/key\s*:\s*["']([^"']+)["']/);
+			if (keyMatch) return { key: keyMatch[1] };
+			return null;
+		}
+	}
+};
+
+export const getAtomCustomData = (id, atomDomId) => {
+	// Inside an iframe — data injected as a global
+	if ('__atomCustomData' in window) {
+		return window.__atomCustomData;
+	}
+
+	// Outside an iframe — read from nearest atom container
+	const container =
+		(atomDomId
+			? document.getElementById(atomDomId)?.closest('[data-atom-custom-data]')
+			: null) ??
+		document.querySelector(`[data-atom-id="${id}"]`) ??
+		document.querySelector(`[data-atom-id="interactives/${id}"]`);
+
+	if (!container) return null;
+
+	const raw = container.getAttribute('data-atom-custom-data');
+	if (!raw) return null;
+
+	const parsed = parseAtomCustomDataAttribute(raw);
+	if (!parsed) {
+		console.warn(`Failed to parse data-atom-custom-data for atom "${id}"`);
+		return null;
+	}
+
+	return parsed;
 };
 
 /**
